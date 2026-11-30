@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """猫超全量产品详情+SKU 慢速回查（夜间任务，断点续跑）。
 
-- 输入：猫超产品_list全量*.jsonl（14.7 万 product_id）
+- 输入：猫超产品_list*.jsonl（全仓按文件名日期取最新，约 14.6 万 product_id）
 - 逐个调 alibaba.ascp.channel.distributor.product.detail（含 SKU）
 - 产物：
     猫超详情_全量_<日期>.jsonl   每行 {"product_id":..., "data":...详情全字段}
@@ -12,7 +12,6 @@
 
 用法：python maochao_full_detail.py
 """
-import glob
 import json
 import os
 import sys
@@ -23,7 +22,9 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "allpool_output"))
 from maochao_pull import load_creds, GATEWAY, CHANNEL, SUB_CHANNEL
+from latest import latest as repo_latest, merged_lines
 import hashlib
 from urllib.parse import quote
 import urllib.request
@@ -62,13 +63,11 @@ def skus_of(d):
 
 
 def main():
-    list_files = sorted(glob.glob(str(OUT_DIR / "猫超产品_list全量*.jsonl")))
-    if not list_files:
+    list_file = repo_latest("猫超产品_list*.jsonl")
+    if not list_file:
         raise SystemExit("找不到全量列表文件")
-    ids = []
-    for l in open(list_files[-1], encoding="utf-8"):
-        if l.strip():
-            ids.append(json.loads(l)["product_id"])
+    print(f"列表文件 {list_file.name}", flush=True)
+    ids = [json.loads(l)["product_id"] for l in open(list_file, encoding="utf-8") if l.strip()]
     print(f"全量产品 {len(ids)} 个", flush=True)
 
     today = datetime.now().strftime("%Y-%m-%d")
@@ -76,12 +75,8 @@ def main():
     sku_path = OUT_DIR / f"猫超SKU_全量_{today}.jsonl"
     fail_path = OUT_DIR / f"猫超详情_失败_{today}.jsonl"
 
-    # 断点：已成功的 id = 跨所有历史详情文件的并集（周频增量：老品跳过，只补新品）
-    done = set()
-    for fp in sorted(glob.glob(str(OUT_DIR / "猫超详情_全量_*.jsonl"))):
-        for l in open(fp, encoding="utf-8"):
-            if l.strip():
-                done.add(json.loads(l)["product_id"])
+    # 断点：已成功的 id = 全仓所有历史详情文件的并集（含已归档交付物；周频增量：老品跳过，只补新品）
+    done = {json.loads(l)["product_id"] for l in merged_lines("猫超详情_全量_*.jsonl")}
     todo = [i for i in ids if i not in done]
     print(f"已完成(跨历史文件) {len(done)}，待回查 {len(todo)}", flush=True)
 

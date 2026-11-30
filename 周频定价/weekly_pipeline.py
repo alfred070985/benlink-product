@@ -234,12 +234,12 @@ def archive():
         # 天镜智价货盘
         (tj_hist, TJ),
         (tj_map, TJ),
-        # 猫超货盘
+        # 猫超货盘（list/详情/SKU/价格均为周日晚产出，按全仓最新解析，不写死日期与数量）
         (SUPPLY / "output" / f"猫超商品宽表SKU级_{TODAY}.csv", MC),
-        (SUPPLY / "output" / f"猫超产品_list全量147363个_{TODAY}.jsonl", MC),
-        (SUPPLY / "output" / f"猫超详情_全量_{TODAY}.jsonl", MC),
-        (SUPPLY / "output" / f"猫超SKU_全量_{TODAY}.jsonl", MC),
-        (SUPPLY / "output" / f"猫超价格_全量_{TODAY}.jsonl", MC),
+        (latest("猫超产品_list*.jsonl"), MC),
+        (latest("猫超详情_全量_*.jsonl"), MC),
+        (latest("猫超SKU_全量_*.jsonl"), MC),
+        (latest("猫超价格_全量_*.jsonl"), MC),
         (ALLPOOL / "猫超条码索引.jsonl", MC),
         # 跨源对齐
         (ALLPOOL / "条码对齐_本网猫超.jsonl", AL),

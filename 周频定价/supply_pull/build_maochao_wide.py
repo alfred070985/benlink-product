@@ -13,13 +13,16 @@ SKU 编号在详情/价格接口间完全对齐（已验证），按 sku_id 精�
 输出：猫超商品宽表SKU级_<日期>.csv
 """
 import csv
-import glob
 import json
+import sys
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "allpool_output"))
+from latest import latest as repo_latest, merged_lines
+
 OUT_DIR = HERE / "output"
 TODAY = datetime.now().strftime("%Y-%m-%d")
 OUT_CSV = OUT_DIR / f"猫超商品宽表SKU级_{TODAY}.csv"
@@ -31,11 +34,6 @@ def str_list(v):
     return v or []
 
 
-def latest(pat):
-    fs = sorted(glob.glob(str(OUT_DIR / pat)))
-    return Path(fs[-1]) if fs else None
-
-
 def yuan(v):
     try:
         return round(float(v) / 100, 2) if v not in (None, "") else None
@@ -44,9 +42,9 @@ def yuan(v):
 
 
 def load_details():
-    """周频增量：以最新 list 为有效品范围（自动剔除已下架），详情取所有历史文件并集（新品覆盖旧数据）。
-    找不到当周 list 时退化为不过滤（详情并集全量）。"""
-    list_path = latest("猫超产品_list全量*.jsonl")
+    """周频增量：以最新 list 为有效品范围（自动剔除已下架），详情取全仓所有历史文件并集（新品覆盖旧数据，
+    含已归档交付物）。找不到当周 list 时退化为不过滤（详情并集全量）。"""
+    list_path = repo_latest("猫超产品_list*.jsonl")
     valid = None
     if list_path:
         valid = set()
@@ -54,19 +52,16 @@ def load_details():
             if l.strip():
                 valid.add(json.loads(l)["product_id"])
     out = {}
-    srcs = sorted(glob.glob(str(OUT_DIR / "猫超详情_全量_*.jsonl")))
-    for fp in srcs:
-        for l in open(fp, encoding="utf-8"):
-            if l.strip():
-                o = json.loads(l)
-                if valid is None or o["product_id"] in valid:
-                    out[o["product_id"]] = o["data"]
+    for l in merged_lines("猫超详情_全量_*.jsonl"):
+        o = json.loads(l)
+        if valid is None or o["product_id"] in valid:
+            out[o["product_id"]] = o["data"]
     scope = f"+{list_path.name}" if list_path else "(无list,不过滤)"
-    return f"{len(srcs)}个详情文件{scope}", out
+    return f"详情并集{scope}", out
 
 
 def load_prices():
-    path = latest("猫超价格_全量_*.jsonl")
+    path = repo_latest("猫超价格_全量_*.jsonl")
     out = {}
     if not path:
         return "(无)", out

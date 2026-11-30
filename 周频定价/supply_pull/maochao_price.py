@@ -11,7 +11,6 @@
 断点续跑: 重启扫描已有产物跳过已完成 product_id。
 用法: python maochao_price.py
 """
-import glob
 import hashlib
 import json
 import os
@@ -25,7 +24,9 @@ from urllib.parse import quote
 import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "allpool_output"))
 from maochao_pull import load_creds, GATEWAY, CHANNEL, SUB_CHANNEL
+from latest import latest as repo_latest
 
 HERE = Path(__file__).resolve().parent
 OUT_DIR = HERE / "output"
@@ -67,8 +68,11 @@ def parse_price(data):
 
 
 def main():
-    list_files = sorted(glob.glob(str(OUT_DIR / "猫超产品_list全量*.jsonl")))
-    ids = [json.loads(l)["product_id"] for l in open(list_files[-1], encoding="utf-8") if l.strip()]
+    list_file = repo_latest("猫超产品_list*.jsonl")
+    if not list_file:
+        raise SystemExit("找不到全量列表文件")
+    print(f"列表文件 {list_file.name}", flush=True)
+    ids = [json.loads(l)["product_id"] for l in open(list_file, encoding="utf-8") if l.strip()]
     print(f"基准产品 {len(ids)} 个", flush=True)
 
     today = datetime.now().strftime("%Y-%m-%d")
